@@ -1,0 +1,45 @@
+## Phase 1: Project Foundation, Auth & Collections
+### Status: COMPLETE
+### Date: 2026-02-11
+
+---
+
+### What was implemented:
+1. **Project initialization** — Next.js 16 + TypeScript + Tailwind v4 + ESLint via pnpm
+2. **Testing infrastructure** — Vitest + React Testing Library + happy-dom environment
+3. **Supabase integration** — Browser client, Server client, Middleware (session refresh + route protection)
+4. **Database migrations** — profiles, collections, memories tables with RLS, triggers, cascade deletes
+5. **Auth flow** — Sign up, sign in, sign out with server actions and client-side validation
+6. **Collections CRUD** — Create, rename, delete collections with server actions
+7. **UI components** — Button (4 variants, 3 sizes, loading), Input (label, error), Logo, Modal, DropdownMenu
+8. **Global styles** — Dark theme with Tailwind v4 CSS tokens, Playfair Display + Inter fonts, noise overlay
+9. **Middleware** — Route protection (unauth → sign-in, auth on auth-page → collections, share always accessible)
+10. **54 tests** across 11 test files — all passing
+
+### Key decisions & notes:
+- **React 19.0.0** (not 19.2.3) — React 19.2's synchronous `act()` doesn't flush renders, which breaks RTL's `render()`. Pinned to 19.0.0 which works correctly with @testing-library/react@16.3.2.
+- **happy-dom** instead of jsdom — Used as Vitest test environment.
+- **noValidate on auth forms** — HTML5 native validation (`type="email"`, `required`) in happy-dom blocks `requestSubmit()`, which React 19 form actions use. Added `noValidate` to forms so our JS validation runs instead.
+- **Tailwind v4** — Uses CSS-based configuration (`@theme inline` in globals.css), not a tailwind.config.ts file.
+- **vitest.setup.ts** — Sets `IS_REACT_ACT_ENVIRONMENT = true` for React 19 compatibility.
+- **Next.js 16 middleware** — Works but shows deprecation warning suggesting "proxy" convention. Still functional.
+- Placeholder pages exist at `/collections/[id]` ("Browser View coming soon") and `/share/[token]`.
+
+### Test summary:
+- smoke.test.tsx — 2 tests (sanity checks)
+- lib/supabase/client.test.ts — 1 test (browser client creation)
+- lib/supabase/middleware.test.ts — 5 tests (route protection logic)
+- components/ui/button.test.tsx — 8 tests (variants, loading, disabled, click)
+- components/ui/input.test.tsx — 6 tests (label, placeholder, error, aria)
+- components/auth/sign-up-form.test.tsx — 6 tests (validation, submit, errors, link)
+- components/auth/sign-in-form.test.tsx — 6 tests (validation, submit, errors, link)
+- components/collection/collection-list.test.tsx — 3 tests (cards, counts, empty state)
+- components/collection/collection-card.test.tsx — 4 tests (title, count, singular, navigation)
+- components/collection/create-collection-modal.test.tsx — 6 tests (render, validation, create, error, cancel)
+- app/collections/actions.test.ts — 7 tests (CRUD actions with mocked Supabase)
+
+### What's next (Phase 2):
+- Browser View (memory grid with polaroid cards)
+- Memory creation flow (image crop, voice recording, upload)
+- Sharing functionality (share token generation, public view)
+- Viewer with record player interaction
