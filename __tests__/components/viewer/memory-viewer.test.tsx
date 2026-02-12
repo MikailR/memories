@@ -212,6 +212,17 @@ describe("MemoryViewer", () => {
     expect(cancelAnimationFrame).toHaveBeenCalled();
   });
 
+  it("does not show delete button when onDelete is omitted", () => {
+    render(
+      <MemoryViewer
+        memories={mockMemories}
+        initialIndex={0}
+        onClose={vi.fn()}
+      />
+    );
+    expect(screen.queryByLabelText("Delete memory")).toBeNull();
+  });
+
   it("instruction reappears after 20s of inactivity", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });

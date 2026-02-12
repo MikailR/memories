@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, cleanup } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BrowserView } from "@/app/(main)/collections/[id]/browser-view";
 import {
@@ -7,9 +7,15 @@ import {
   mockMemories,
 } from "@/__tests__/helpers/supabase-mock";
 
+// Hoist mock variables so they can be referenced in vi.mock factories
+const mockToast = vi.hoisted(() => vi.fn());
+const mockShareCollection = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({ error: null, shareUrl: "/share/abc" })
+);
+
 // Mock server actions
 vi.mock("@/app/(main)/collections/[id]/actions", () => ({
-  shareCollection: vi.fn().mockResolvedValue({ error: null, shareUrl: "/share/abc" }),
+  shareCollection: mockShareCollection,
   deleteMemory: vi.fn().mockResolvedValue({ error: null }),
 }));
 
@@ -26,7 +32,7 @@ vi.mock("next/link", () => ({
 
 // Mock toast
 vi.mock("@/components/ui/toast", () => ({
-  useToast: () => ({ toast: vi.fn() }),
+  useToast: () => ({ toast: mockToast }),
 }));
 
 // Mock Audio
@@ -49,6 +55,10 @@ vi.stubGlobal(
 // Mock rAF
 vi.stubGlobal("requestAnimationFrame", (cb: () => void) => setTimeout(cb, 0));
 vi.stubGlobal("cancelAnimationFrame", vi.fn());
+
+afterEach(() => {
+  cleanup();
+});
 
 describe("BrowserView with Viewer", () => {
   it("renders the memory grid with clickable memories", () => {
@@ -103,5 +113,109 @@ describe("BrowserView with Viewer", () => {
     // Close viewer
     await user.click(screen.getByLabelText("Back to collection"));
     expect(screen.queryByLabelText("Memory viewer")).toBeNull();
+  });
+});
+
+describe("BrowserView share flow", () => {
+  beforeEach(() => {
+    mockToast.mockClear();
+    mockShareCollection.mockClear();
+    mockShareCollection.mockResolvedValue({ error: null, shareUrl: "/share/abc" });
+  });
+
+  it("copies share link to clipboard when clipboard API succeeds", async () => {
+    const writeTextSpy = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockResolvedValue(undefined);
+
+    const user = userEvent.setup();
+    render(
+      <BrowserView collection={mockCollection} memories={mockMemories} />
+    );
+
+    const shareButton = screen.getByLabelText("Share collection");
+    await user.click(shareButton);
+
+    expect(mockShareCollection).toHaveBeenCalledWith(mockCollection.id);
+    expect(writeTextSpy).toHaveBeenCalledWith(
+      `${window.location.origin}/share/abc`
+    );
+    expect(mockToast).toHaveBeenCalledWith(
+      "Share link copied to clipboard!",
+      "success"
+    );
+
+    writeTextSpy.mockRestore();
+  });
+
+  it("falls back to Web Share API when clipboard fails", async () => {
+    const writeTextSpy = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockRejectedValue(new DOMException("Not allowed", "NotAllowedError"));
+
+    // Web Share API available
+    const mockShare = vi.fn().mockResolvedValue(undefined);
+    navigator.share = mockShare;
+
+    const user = userEvent.setup();
+    render(
+      <BrowserView collection={mockCollection} memories={mockMemories} />
+    );
+
+    const shareButton = screen.getByLabelText("Share collection");
+    await user.click(shareButton);
+
+    expect(mockShare).toHaveBeenCalledWith({
+      title: mockCollection.title,
+      url: `${window.location.origin}/share/abc`,
+    });
+    // No toast on Web Share success — share sheet is the confirmation
+    expect(mockToast).not.toHaveBeenCalled();
+
+    writeTextSpy.mockRestore();
+    // @ts-expect-error — cleaning up mock
+    delete navigator.share;
+  });
+
+  it("shows URL in toast when both clipboard and Web Share fail", async () => {
+    const writeTextSpy = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockRejectedValue(new DOMException("Not allowed", "NotAllowedError"));
+
+    // Web Share not available
+    const originalShare = navigator.share;
+    // @ts-expect-error — removing navigator.share for test
+    navigator.share = undefined;
+
+    const user = userEvent.setup();
+    render(
+      <BrowserView collection={mockCollection} memories={mockMemories} />
+    );
+
+    const shareButton = screen.getByLabelText("Share collection");
+    await user.click(shareButton);
+
+    // Fallback: URL shown in toast for manual copy
+    expect(mockToast).toHaveBeenCalledWith(
+      `${window.location.origin}/share/abc`,
+      "info"
+    );
+
+    writeTextSpy.mockRestore();
+    navigator.share = originalShare;
+  });
+
+  it("shows error toast when shareCollection returns an error", async () => {
+    mockShareCollection.mockResolvedValueOnce({ error: "Something went wrong" });
+
+    const user = userEvent.setup();
+    render(
+      <BrowserView collection={mockCollection} memories={mockMemories} />
+    );
+
+    const shareButton = screen.getByLabelText("Share collection");
+    await user.click(shareButton);
+
+    expect(mockToast).toHaveBeenCalledWith("Something went wrong", "error");
   });
 });

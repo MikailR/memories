@@ -81,4 +81,14 @@ describe("ViewerHeader", () => {
     await user.click(screen.getByLabelText("Delete memory"));
     expect(onDelete).toHaveBeenCalledTimes(1);
   });
+
+  it("hides delete button when onDelete is omitted", () => {
+    render(
+      <ViewerHeader
+        onBack={vi.fn()}
+        hasVoiceNote={false}
+      />
+    );
+    expect(screen.queryByLabelText("Delete memory")).toBeNull();
+  });
 });

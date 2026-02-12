@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { MemoryGrid } from "@/components/polaroid/memory-grid";
+import { SharedView } from "./shared-view";
 
 interface SharedCollectionPageProps {
   params: Promise<{ token: string }>;
@@ -18,6 +18,9 @@ export default async function SharedCollectionPage({
     .single();
 
   if (collectionError || !collection) {
+    if (process.env.NODE_ENV === "development") {
+      console.error("Share page error:", collectionError);
+    }
     return (
       <div className="text-center py-16">
         <h1 className="font-display text-xl font-bold text-foreground mb-2">
@@ -38,13 +41,6 @@ export default async function SharedCollectionPage({
     .order("created_at", { ascending: true });
 
   return (
-    <>
-      <div className="mb-6">
-        <h1 className="font-display text-2xl font-bold text-foreground">
-          {collection.title}
-        </h1>
-      </div>
-      <MemoryGrid memories={memories ?? []} />
-    </>
+    <SharedView title={collection.title} memories={memories ?? []} />
   );
 }

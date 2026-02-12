@@ -17,7 +17,7 @@ interface MemoryViewerProps {
   memories: Memory[];
   initialIndex: number;
   onClose: () => void;
-  onDelete: (memoryId: string) => Promise<void>;
+  onDelete?: (memoryId: string) => Promise<void>;
 }
 
 export function MemoryViewer({
@@ -183,6 +183,7 @@ export function MemoryViewer({
 
   // Handle delete
   const handleDelete = useCallback(async () => {
+    if (!onDelete) return;
     setDeleting(true);
     await onDelete(memory.id);
 
@@ -210,7 +211,7 @@ export function MemoryViewer({
     >
       <ViewerHeader
         onBack={onClose}
-        onDelete={() => setShowDeleteConfirm(true)}
+        onDelete={onDelete ? () => setShowDeleteConfirm(true) : undefined}
         currentTime={audioState.currentTime}
         duration={audioState.duration}
         hasVoiceNote={hasVoiceNote}
@@ -273,32 +274,34 @@ export function MemoryViewer({
       </div>
 
       {/* Delete confirmation modal */}
-      <Modal
-        open={showDeleteConfirm}
-        onClose={() => setShowDeleteConfirm(false)}
-        title="Delete Memory"
-      >
-        <p className="text-foreground-muted text-sm mb-6">
-          Are you sure you want to delete this memory? This cannot be undone.
-        </p>
-        <div className="flex justify-end gap-3">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setShowDeleteConfirm(false)}
-          >
-            Cancel
-          </Button>
-          <Button
-            variant="danger"
-            size="sm"
-            onClick={handleDelete}
-            loading={deleting}
-          >
-            Delete
-          </Button>
-        </div>
-      </Modal>
+      {onDelete && (
+        <Modal
+          open={showDeleteConfirm}
+          onClose={() => setShowDeleteConfirm(false)}
+          title="Delete Memory"
+        >
+          <p className="text-foreground-muted text-sm mb-6">
+            Are you sure you want to delete this memory? This cannot be undone.
+          </p>
+          <div className="flex justify-end gap-3">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setShowDeleteConfirm(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={handleDelete}
+              loading={deleting}
+            >
+              Delete
+            </Button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

@@ -18,6 +18,32 @@ export function BrowserView({ collection, memories }: BrowserViewProps) {
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const { toast } = useToast();
 
+  async function copyOrShare(url: string) {
+    // Try clipboard first (works on desktop within user gesture)
+    try {
+      await navigator.clipboard.writeText(url);
+      toast("Share link copied to clipboard!", "success");
+      return;
+    } catch {
+      // Clipboard failed (mobile — user gesture expired after async server action)
+    }
+
+    // Fall back to Web Share API (native mobile share sheet)
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: collection.title, url });
+        // Don't toast on success — the share sheet itself is the confirmation
+        return;
+      } catch (err) {
+        // AbortError = user cancelled the share sheet, not a real error
+        if (err instanceof Error && err.name === "AbortError") return;
+      }
+    }
+
+    // Both failed — show the URL in a toast for manual copy
+    toast(url, "info");
+  }
+
   async function handleShare() {
     setSharing(true);
     const result = await shareCollection(collection.id);
@@ -26,8 +52,7 @@ export function BrowserView({ collection, memories }: BrowserViewProps) {
       toast(result.error, "error");
     } else if (result.shareUrl) {
       const fullUrl = `${window.location.origin}${result.shareUrl}`;
-      await navigator.clipboard.writeText(fullUrl);
-      toast("Share link copied to clipboard!", "success");
+      await copyOrShare(fullUrl);
     }
     setSharing(false);
   }

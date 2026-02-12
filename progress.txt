@@ -349,3 +349,60 @@
 
 ### Total: 38 test files, 217 tests — all passing
 ### Build: `pnpm next build` passes clean
+
+---
+
+## Bugfix: Mobile Clipboard Error + Share Page Diagnostics
+### Status: COMPLETE
+### Date: 2026-02-12
+
+---
+
+### Bugs fixed:
+
+1. **Mobile clipboard fails on share** — `navigator.clipboard.writeText()` throws `NotAllowedError` on mobile because the preceding `await shareCollection()` (network round-trip) breaks the user gesture chain. Fix: Replaced with `copyOrShare()` helper that tries clipboard → Web Share API → toast fallback chain. Desktop: clipboard succeeds. Mobile: falls back to native share sheet. Edge case: shows URL in toast for manual copy.
+
+2. **Share page silent failure** — Added `console.error` in dev mode when `collectionError` occurs on the share page (`app/share/[token]/page.tsx`). Surfaces the actual Supabase error (e.g., bad service role key) in the server console instead of silently showing "Not Available".
+
+### Manual step required:
+- `.env.local` must have the real `SUPABASE_SERVICE_ROLE_KEY` (from Supabase dashboard → Project Settings → API → service_role). The placeholder `your-service-role-key` causes all admin queries to fail.
+
+### Files modified:
+- `app/(main)/collections/[id]/browser-view.tsx` — Added `copyOrShare()` helper with clipboard → Web Share API → toast fallback
+- `app/share/[token]/page.tsx` — Added `console.error` for dev-mode error diagnostics
+
+### Tests added:
+- `browser-view.test.tsx` — 4 new share flow tests (clipboard success, clipboard fail → Web Share fallback, both fail → URL toast, server action error). Hoisted mock variables for `toast` and `shareCollection`. Total: 7 tests in file.
+
+### Total: 38 test files, 221 tests — all passing
+### Build: `pnpm next build` passes clean
+
+---
+
+## Memory Viewer on Shared Collection Page
+### Status: COMPLETE
+### Date: 2026-02-12
+
+---
+
+### What was implemented:
+Per PROJECT_SPECIFICATION section 4.7, the shared view should be "identical to the authenticated view — polaroid grid, tapping into the viewer, record player, swiping between memories — except no '+ New memory' button and no edit/delete/reorder capabilities." Previously the share page only rendered a static, non-clickable MemoryGrid.
+
+### Changes:
+1. **ViewerHeader** — Made `onDelete` optional. When omitted, renders a `<div className="w-9" />` spacer instead of the delete button to keep `justify-between` layout balanced.
+2. **MemoryViewer** — Made `onDelete` optional. Guards `handleDelete` with early return. Wraps delete `<Modal>` in `{onDelete && (...)}`. Passes `onDelete ? () => setShowDeleteConfirm(true) : undefined` to ViewerHeader.
+3. **SharedView** — New `"use client"` component at `app/share/[token]/shared-view.tsx`. Simplified mirror of `BrowserView`: manages `viewerIndex` state, renders title + MemoryGrid + conditional MemoryViewer without `onDelete`. No toast, no server actions, no share/delete.
+4. **Share page** — Replaced inline `<h1>` + `<MemoryGrid>` with `<SharedView title={...} memories={...} />`.
+
+### Files created:
+- `app/share/[token]/shared-view.tsx` — Read-only client wrapper
+- `__tests__/app/share/[token]/shared-view.test.tsx` — 6 tests
+
+### Files modified:
+- `components/viewer/viewer-header.tsx` — Optional `onDelete`, spacer div
+- `components/viewer/memory-viewer.tsx` — Optional `onDelete`, guarded delete modal
+- `app/share/[token]/page.tsx` — Uses SharedView component
+- `__tests__/components/viewer/viewer-header.test.tsx` — +1 test (hidden delete button)
+- `__tests__/components/viewer/memory-viewer.test.tsx` — +1 test (no delete button without onDelete)
+
+### Total: 39 test files, 229 tests — all passing

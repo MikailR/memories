@@ -1,6 +1,6 @@
 interface ViewerHeaderProps {
   onBack: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
   currentTime?: number;
   duration?: number;
   hasVoiceNote: boolean;
@@ -52,29 +52,33 @@ export function ViewerHeader({
         </div>
       )}
 
-      {/* Delete button */}
-      <button
-        onClick={onDelete}
-        aria-label="Delete memory"
-        className="text-foreground-muted hover:text-error transition-colors p-2 -mr-2"
-      >
-        <svg
-          width="20"
-          height="20"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+      {/* Delete button or spacer */}
+      {onDelete ? (
+        <button
+          onClick={onDelete}
+          aria-label="Delete memory"
+          className="text-foreground-muted hover:text-error transition-colors p-2 -mr-2"
         >
-          <path d="M3 6H21" />
-          <path d="M8 6V4C8 3.45 8.45 3 9 3H15C15.55 3 16 3.45 16 4V6" />
-          <path d="M5 6V20C5 21.1 5.9 22 7 22H17C18.1 22 19 21.1 19 20V6" />
-          <path d="M10 11V17" />
-          <path d="M14 11V17" />
-        </svg>
-      </button>
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M3 6H21" />
+            <path d="M8 6V4C8 3.45 8.45 3 9 3H15C15.55 3 16 3.45 16 4V6" />
+            <path d="M5 6V20C5 21.1 5.9 22 7 22H17C18.1 22 19 21.1 19 20V6" />
+            <path d="M10 11V17" />
+            <path d="M14 11V17" />
+          </svg>
+        </button>
+      ) : (
+        <div className="w-9" />
+      )}
     </div>
   );
 }
