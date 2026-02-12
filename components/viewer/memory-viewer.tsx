@@ -10,7 +10,6 @@ import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { useAudioPlayback } from "@/hooks/use-audio-playback";
 import { useRotationGesture } from "@/hooks/use-rotation-gesture";
-import { useDeceleration } from "@/hooks/use-deceleration";
 import { angularDeltaToTimeDelta } from "@/lib/gestures/rotation";
 
 interface MemoryViewerProps {
@@ -36,6 +35,7 @@ export function MemoryViewer({
   const autoPlayRafRef = useRef<number>(0);
   const inactivityTimerRef = useRef<ReturnType<typeof setTimeout>>(0 as unknown as ReturnType<typeof setTimeout>);
   const prevIsPlayingRef = useRef(false);
+  const wasAutoPlayingRef = useRef(false);
   const INACTIVITY_DELAY = 20_000; // 20 seconds
 
   const memory = memories[currentIndex];
@@ -110,34 +110,22 @@ export function MemoryViewer({
 
   const handleGestureStart = useCallback(() => {
     clearInactivityTimer();
+    wasAutoPlayingRef.current = autoPlaying;
     if (autoPlaying) {
       stopAutoPlay();
     }
     setShowInstruction(false);
-    // No audioControls.play() — scrub is silent
   }, [autoPlaying, stopAutoPlay, clearInactivityTimer]);
 
-  // Deceleration after gesture release
-  const deceleration = useDeceleration({
-    onTick: (delta) => {
-      handleRotate(delta);
-    },
-    onComplete: () => {
-      audioControls.pause();
-      startInactivityTimer();
-    },
-  });
-
   const handleGestureEnd = useCallback(
-    (angularVelocity: number) => {
-      if (Math.abs(angularVelocity) > 0.0001) {
-        deceleration.start(angularVelocity);
+    (_angularVelocity: number) => {
+      if (wasAutoPlayingRef.current) {
+        startAutoPlay();
       } else {
-        audioControls.pause();
         startInactivityTimer();
       }
     },
-    [deceleration, audioControls, startInactivityTimer]
+    [startAutoPlay, startInactivityTimer]
   );
 
   useRotationGesture(vinylRef, {
@@ -171,14 +159,13 @@ export function MemoryViewer({
     (index: number) => {
       // Stop any current playback
       if (autoPlaying) stopAutoPlay();
-      deceleration.stop();
       clearInactivityTimer();
 
       setCurrentIndex(index);
       setCumulativeRotation(0);
       setShowInstruction(true);
     },
-    [autoPlaying, stopAutoPlay, deceleration, clearInactivityTimer]
+    [autoPlaying, stopAutoPlay, clearInactivityTimer]
   );
 
   // Handle delete

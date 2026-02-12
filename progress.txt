@@ -406,3 +406,32 @@ Per PROJECT_SPECIFICATION section 4.7, the shared view should be "identical to t
 - `__tests__/components/viewer/memory-viewer.test.tsx` — +1 test (no delete button without onDelete)
 
 ### Total: 39 test files, 229 tests — all passing
+
+---
+
+## Remove Deceleration + Resume Playback After Scrub
+### Status: COMPLETE
+### Date: 2026-02-12
+
+---
+
+### Changes:
+
+1. **Removed deceleration on scrub release** — Previously, lifting your finger after scrubbing caused the vinyl to gradually decelerate (friction physics via `useDeceleration` hook). Now the vinyl stops instantly on finger lift.
+
+2. **Resume playback after scrub** — Added `wasAutoPlayingRef` to track whether auto-play was active before the scrub started. On gesture start, the current `autoPlaying` state is captured. On gesture end: if was auto-playing → `startAutoPlay()` resumes from the scrubbed position; if was paused → stays paused and starts the inactivity timer.
+
+3. **Deleted `useDeceleration` hook** — Removed `hooks/use-deceleration.ts` and `__tests__/hooks/use-deceleration.test.ts` (5 tests removed) since the hook is no longer used anywhere.
+
+### Files modified:
+- `components/viewer/memory-viewer.tsx` — Added `wasAutoPlayingRef`, rewrote `handleGestureStart` to capture pre-scrub state, replaced `handleGestureEnd` (no deceleration, conditionally resume), removed `useDeceleration` import/usage, cleaned up `handleIndexChange` deps
+
+### Files deleted:
+- `hooks/use-deceleration.ts` — Dead code (deceleration hook)
+- `__tests__/hooks/use-deceleration.test.ts` — Tests for removed hook
+
+### Tests added:
+- `memory-viewer.test.tsx` — +2 tests: "resumes auto-play after scrub during playback", "stays paused after scrub when not playing". Added `simulateScrub()` helper that dispatches mousedown → mousemove (past TAP_THRESHOLD) → mouseup to trigger the full gesture lifecycle.
+
+### Total: 37 test files, 226 tests — all passing (net: -2 files, -3 tests from removing 5 deceleration tests + adding 2 scrub-resume tests)
+### Build: `pnpm next build` passes clean

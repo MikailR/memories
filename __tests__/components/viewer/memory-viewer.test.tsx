@@ -223,6 +223,79 @@ describe("MemoryViewer", () => {
     expect(screen.queryByLabelText("Delete memory")).toBeNull();
   });
 
+  // --- Scrub gesture helper ---
+  function simulateScrub(vinyl: HTMLElement) {
+    // Mock getBoundingClientRect for rotation math — center at (100, 100)
+    vinyl.getBoundingClientRect = vi.fn().mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 200,
+      height: 200,
+      right: 200,
+      bottom: 200,
+    });
+
+    const perfNow = vi.fn().mockReturnValue(0);
+    vi.stubGlobal("performance", { now: perfNow });
+
+    // mousedown at right edge of vinyl (200, 100)
+    vinyl.dispatchEvent(
+      new MouseEvent("mousedown", { clientX: 200, clientY: 100, bubbles: true })
+    );
+
+    // mousemove with large displacement to exceed TAP_THRESHOLD → fires onGestureStart
+    perfNow.mockReturnValue(16);
+    window.dispatchEvent(
+      new MouseEvent("mousemove", { clientX: 200, clientY: 200, bubbles: true })
+    );
+
+    // mouseup → fires onGestureEnd
+    window.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+  }
+
+  it("resumes auto-play after scrub during playback", async () => {
+    const user = userEvent.setup();
+    render(<MemoryViewer {...defaultProps} />);
+
+    // Start auto-play via tap
+    await user.click(screen.getByLabelText("Vinyl record"));
+    await waitFor(() => {
+      expect(mockAudio.play).toHaveBeenCalledTimes(1);
+    });
+
+    // Verify tonearm is playing
+    expect(screen.getByLabelText("Tonearm playing")).toBeTruthy();
+
+    // Reset play mock to track the resume call
+    mockAudio.play.mockClear();
+
+    // Simulate a scrub gesture (mousedown → significant mousemove → mouseup)
+    const vinyl = screen.getByLabelText("Vinyl record");
+    simulateScrub(vinyl);
+
+    // After scrub ends, auto-play should resume — play() called again
+    await waitFor(() => {
+      expect(mockAudio.play).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("stays paused after scrub when not playing", () => {
+    render(<MemoryViewer {...defaultProps} />);
+
+    // Do NOT start auto-play — viewer is in idle/paused state
+    expect(mockAudio.play).not.toHaveBeenCalled();
+
+    // Simulate a scrub gesture
+    const vinyl = screen.getByLabelText("Vinyl record");
+    simulateScrub(vinyl);
+
+    // play() should NOT have been called — stays paused
+    expect(mockAudio.play).not.toHaveBeenCalled();
+
+    // Tonearm should remain at rest
+    expect(screen.getByLabelText("Tonearm resting")).toBeTruthy();
+  });
+
   it("instruction reappears after 20s of inactivity", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
