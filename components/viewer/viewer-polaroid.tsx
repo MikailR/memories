@@ -8,7 +8,7 @@ interface ViewerPolaroidProps {
 
 export function ViewerPolaroid({ memory, progress }: ViewerPolaroidProps) {
   return (
-    <div className="bg-polaroid rounded-sm shadow-xl mx-auto max-w-[280px] w-full">
+    <div className="bg-polaroid rounded-sm shadow-xl mx-auto max-w-[280px]">
       <div className="p-3 pb-0">
         <div className="aspect-square overflow-hidden bg-background-light rounded-sm">
           <img

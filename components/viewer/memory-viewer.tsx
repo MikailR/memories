@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import type { Memory } from "@/types/database";
 import { ViewerHeader } from "./viewer-header";
 import { ViewerPolaroid } from "./viewer-polaroid";
@@ -34,13 +34,16 @@ export function MemoryViewer({
   const [deleting, setDeleting] = useState(false);
   const vinylRef = useRef<HTMLDivElement>(null);
   const autoPlayRafRef = useRef<number>(0);
+  const inactivityTimerRef = useRef<ReturnType<typeof setTimeout>>(0 as unknown as ReturnType<typeof setTimeout>);
+  const prevIsPlayingRef = useRef(false);
+  const INACTIVITY_DELAY = 20_000; // 20 seconds
 
   const memory = memories[currentIndex];
   const hasVoiceNote = !!memory.voice_note_url;
-  const duration = memory.duration_seconds ?? 0;
 
   const [audioState, audioControls] = useAudioPlayback(
-    memory.voice_note_url
+    memory.voice_note_url,
+    memory.duration_seconds
   );
 
   const progress =
@@ -48,24 +51,38 @@ export function MemoryViewer({
       ? audioState.currentTime / audioState.duration
       : 0;
 
-  // Auto-play: spin vinyl at constant speed
-  const startAutoPlay = useCallback(() => {
-    setAutoPlaying(true);
-    setShowInstruction(false);
-    audioControls.play();
+  const startInactivityTimer = useCallback(() => {
+    clearTimeout(inactivityTimerRef.current);
+    inactivityTimerRef.current = setTimeout(() => {
+      setShowInstruction(true);
+    }, INACTIVITY_DELAY);
+  }, []);
 
+  const clearInactivityTimer = useCallback(() => {
+    clearTimeout(inactivityTimerRef.current);
+  }, []);
+
+  // Auto-play: spin vinyl at constant speed
+  const startAutoPlay = useCallback(async () => {
+    clearInactivityTimer();
+    setShowInstruction(false);
+    const success = await audioControls.play();
+    if (!success) return; // play was rejected (autoplay policy, etc.)
+
+    setAutoPlaying(true);
     const tick = () => {
       setCumulativeRotation((r) => r + 2); // ~2deg per frame
       autoPlayRafRef.current = requestAnimationFrame(tick);
     };
     autoPlayRafRef.current = requestAnimationFrame(tick);
-  }, [audioControls]);
+  }, [audioControls, clearInactivityTimer]);
 
   const stopAutoPlay = useCallback(() => {
     setAutoPlaying(false);
     cancelAnimationFrame(autoPlayRafRef.current);
     audioControls.pause();
-  }, [audioControls]);
+    startInactivityTimer();
+  }, [audioControls, startInactivityTimer]);
 
   const handleVinylTap = useCallback(() => {
     if (!hasVoiceNote) return;
@@ -82,20 +99,23 @@ export function MemoryViewer({
       const degreeDelta = (deltaRadians * 180) / Math.PI;
       setCumulativeRotation((r) => r + degreeDelta);
 
-      if (duration > 0) {
-        const timeDelta = angularDeltaToTimeDelta(deltaRadians, duration);
+      const dur = audioState.duration;
+      if (dur > 0) {
+        const timeDelta = angularDeltaToTimeDelta(deltaRadians, dur);
         audioControls.applyTimeDelta(timeDelta);
       }
     },
-    [duration, audioControls]
+    [audioState.duration, audioControls]
   );
 
   const handleGestureStart = useCallback(() => {
+    clearInactivityTimer();
     if (autoPlaying) {
       stopAutoPlay();
     }
     setShowInstruction(false);
-  }, [autoPlaying, stopAutoPlay]);
+    // No audioControls.play() — scrub is silent
+  }, [autoPlaying, stopAutoPlay, clearInactivityTimer]);
 
   // Deceleration after gesture release
   const deceleration = useDeceleration({
@@ -104,6 +124,7 @@ export function MemoryViewer({
     },
     onComplete: () => {
       audioControls.pause();
+      startInactivityTimer();
     },
   });
 
@@ -113,17 +134,37 @@ export function MemoryViewer({
         deceleration.start(angularVelocity);
       } else {
         audioControls.pause();
+        startInactivityTimer();
       }
     },
-    [deceleration, audioControls]
+    [deceleration, audioControls, startInactivityTimer]
   );
 
   useRotationGesture(vinylRef, {
     onRotate: handleRotate,
     onGestureStart: handleGestureStart,
     onGestureEnd: handleGestureEnd,
+    onTap: handleVinylTap,
     enabled: hasVoiceNote,
   });
+
+  // Stop turntable when audio finishes naturally
+  useEffect(() => {
+    const wasPlaying = prevIsPlayingRef.current;
+    prevIsPlayingRef.current = audioState.isPlaying;
+
+    // Audio stopped while we thought we were auto-playing → track ended
+    if (wasPlaying && !audioState.isPlaying && autoPlaying) {
+      stopAutoPlay();
+    }
+  }, [audioState.isPlaying, autoPlaying, stopAutoPlay]);
+
+  // Cleanup inactivity timer on unmount
+  useEffect(() => {
+    return () => {
+      clearTimeout(inactivityTimerRef.current);
+    };
+  }, []);
 
   // Handle memory navigation
   const handleIndexChange = useCallback(
@@ -131,12 +172,13 @@ export function MemoryViewer({
       // Stop any current playback
       if (autoPlaying) stopAutoPlay();
       deceleration.stop();
+      clearInactivityTimer();
 
       setCurrentIndex(index);
       setCumulativeRotation(0);
       setShowInstruction(true);
     },
-    [autoPlaying, stopAutoPlay, deceleration]
+    [autoPlaying, stopAutoPlay, deceleration, clearInactivityTimer]
   );
 
   // Handle delete
@@ -190,22 +232,44 @@ export function MemoryViewer({
         </PolaroidCarousel>
       </div>
 
-      {/* Instruction text */}
-      {hasVoiceNote && showInstruction && (
-        <p className="text-center text-foreground-muted text-xs mb-2 animate-pulse">
-          turn clockwise to hear the memory
-        </p>
-      )}
+      {/* Turntable with instruction overlay */}
+      <div className="relative pb-8 pt-2">
+        {/* Turntable — blurred when instructions showing */}
+        <div
+          className="transition-all duration-500"
+          style={{
+            filter: hasVoiceNote && showInstruction ? "blur(3px)" : "none",
+            opacity: hasVoiceNote && showInstruction ? 0.4 : 1,
+          }}
+        >
+          <Turntable
+            ref={vinylRef}
+            rotation={cumulativeRotation}
+            isPlaying={autoPlaying || audioState.isPlaying}
+            disabled={!hasVoiceNote}
+            onTap={handleVinylTap}
+          />
+        </div>
 
-      {/* Turntable */}
-      <div className="pb-8 pt-2">
-        <Turntable
-          ref={vinylRef}
-          rotation={cumulativeRotation}
-          isPlaying={autoPlaying || audioState.isPlaying}
-          disabled={!hasVoiceNote}
-          onTap={handleVinylTap}
-        />
+        {/* Instruction overlay — interactive when visible so taps work on mobile,
+             pointer-events-none when hidden so rotation gestures reach vinyl */}
+        {hasVoiceNote && (
+          <div
+            className={`absolute inset-0 flex flex-col items-center justify-center transition-opacity duration-500 ${
+              showInstruction
+                ? "opacity-100 cursor-pointer"
+                : "opacity-0 pointer-events-none"
+            }`}
+            onClick={showInstruction ? handleVinylTap : undefined}
+          >
+            <p className="text-foreground-muted text-xs tracking-wide">
+              tap to play / pause
+            </p>
+            <p className="text-foreground-muted text-[10px] tracking-wide opacity-60 mt-0.5">
+              rotate to scrub through
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Delete confirmation modal */}

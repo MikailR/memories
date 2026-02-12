@@ -10,7 +10,7 @@ interface PolaroidCarouselProps {
 }
 
 const SWIPE_THRESHOLD = 50; // px
-const PEEK_WIDTH = 20; // px visible of adjacent items
+const PEEK_WIDTH = 40; // px visible of adjacent items
 
 export function PolaroidCarousel({
   currentIndex,
@@ -96,7 +96,7 @@ export function PolaroidCarousel({
         {Array.from({ length: itemCount }, (_, i) => (
           <div
             key={i}
-            className="w-full shrink-0 px-2"
+            className="w-full min-w-0 shrink-0 px-2"
             aria-label={`Memory ${i + 1} of ${itemCount}`}
           >
             {children(i)}

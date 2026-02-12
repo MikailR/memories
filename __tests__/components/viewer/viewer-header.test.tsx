@@ -54,6 +54,20 @@ describe("ViewerHeader", () => {
     expect(screen.queryByLabelText("Playback time")).toBeNull();
   });
 
+  it("handles Infinity/NaN duration gracefully", () => {
+    render(
+      <ViewerHeader
+        onBack={vi.fn()}
+        onDelete={vi.fn()}
+        hasVoiceNote={true}
+        currentTime={5}
+        duration={Infinity}
+      />
+    );
+    const timeEl = screen.getByLabelText("Playback time");
+    expect(timeEl.textContent).toBe("0:05 / 0:00");
+  });
+
   it("calls onDelete when delete button is clicked", async () => {
     const user = userEvent.setup();
     const onDelete = vi.fn();

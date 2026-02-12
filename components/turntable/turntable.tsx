@@ -46,7 +46,6 @@ export const Turntable = forwardRef<HTMLDivElement, TurntableProps>(
             transform: `rotate(${rotation}deg)`,
             willChange: "transform",
           }}
-          onClick={disabled ? undefined : onTap}
           role={disabled ? undefined : "button"}
           tabIndex={disabled ? -1 : 0}
           aria-label="Vinyl record"
@@ -87,6 +86,22 @@ export const Turntable = forwardRef<HTMLDivElement, TurntableProps>(
               transform: "translate(-50%, -50%)",
             }}
             aria-hidden="true"
+          />
+
+          {/* Rotation marker */}
+          <div
+            className="absolute rounded-full"
+            style={{
+              width: 5,
+              height: 5,
+              top: "12%",
+              left: "50%",
+              transform: "translateX(-50%)",
+              background: "var(--color-waveform)",
+              boxShadow: "0 0 4px var(--color-waveform)",
+            }}
+            aria-hidden="true"
+            data-testid="rotation-marker"
           />
         </div>
 

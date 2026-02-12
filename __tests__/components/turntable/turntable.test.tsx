@@ -28,23 +28,47 @@ describe("Turntable", () => {
     expect(container.className).toContain("opacity-40");
   });
 
-  it("calls onTap when vinyl is clicked", async () => {
+  it("calls onTap on Enter key press", async () => {
     const user = userEvent.setup();
     const onTap = vi.fn();
     render(
       <Turntable rotation={0} isPlaying={false} onTap={onTap} />
     );
-    await user.click(screen.getByLabelText("Vinyl record"));
+    const vinyl = screen.getByLabelText("Vinyl record");
+    vinyl.focus();
+    await user.keyboard("{Enter}");
     expect(onTap).toHaveBeenCalledTimes(1);
   });
 
-  it("does not call onTap when disabled", async () => {
+  it("calls onTap on Space key press", async () => {
+    const user = userEvent.setup();
+    const onTap = vi.fn();
+    render(
+      <Turntable rotation={0} isPlaying={false} onTap={onTap} />
+    );
+    const vinyl = screen.getByLabelText("Vinyl record");
+    vinyl.focus();
+    await user.keyboard(" ");
+    expect(onTap).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows rotation marker on vinyl", () => {
+    render(<Turntable rotation={0} isPlaying={false} />);
+    const vinyl = screen.getByLabelText("Vinyl record");
+    const marker = vinyl.querySelector('[data-testid="rotation-marker"]');
+    expect(marker).toBeTruthy();
+    expect(marker!.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("does not call onTap via keyboard when disabled", async () => {
     const user = userEvent.setup();
     const onTap = vi.fn();
     render(
       <Turntable rotation={0} isPlaying={false} disabled={true} onTap={onTap} />
     );
-    await user.click(screen.getByLabelText("Vinyl record"));
+    const vinyl = screen.getByLabelText("Vinyl record");
+    vinyl.focus();
+    await user.keyboard("{Enter}");
     expect(onTap).not.toHaveBeenCalled();
   });
 });

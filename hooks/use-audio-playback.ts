@@ -10,7 +10,7 @@ export interface AudioPlaybackState {
 }
 
 export interface AudioPlaybackControls {
-  play: () => void;
+  play: () => Promise<boolean>;
   pause: () => void;
   seek: (time: number) => void;
   setPlaybackRate: (rate: number) => void;
@@ -25,7 +25,7 @@ const NOOP_STATE: AudioPlaybackState = {
 };
 
 const NOOP_CONTROLS: AudioPlaybackControls = {
-  play: () => {},
+  play: async () => false,
   pause: () => {},
   seek: () => {},
   setPlaybackRate: () => {},
@@ -33,14 +33,16 @@ const NOOP_CONTROLS: AudioPlaybackControls = {
 };
 
 export function useAudioPlayback(
-  voiceNoteUrl: string | null
+  voiceNoteUrl: string | null,
+  knownDuration?: number | null
 ): [AudioPlaybackState, AudioPlaybackControls] {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const rafRef = useRef<number>(0);
+  const durationRef = useRef(knownDuration ?? 0);
 
   const [state, setState] = useState<AudioPlaybackState>({
     currentTime: 0,
-    duration: 0,
+    duration: knownDuration ?? 0,
     isPlaying: false,
     playbackRate: 1,
   });
@@ -53,15 +55,33 @@ export function useAudioPlayback(
       return;
     }
 
+    const initialDuration = knownDuration ?? 0;
     const audio = new Audio(voiceNoteUrl);
     audioRef.current = audio;
+    durationRef.current = initialDuration;
+
+    setState({
+      currentTime: 0,
+      duration: initialDuration,
+      isPlaying: false,
+      playbackRate: 1,
+    });
 
     const handleLoadedMetadata = () => {
-      setState((s) => ({ ...s, duration: audio.duration }));
+      // Only trust browser duration if it's a finite number
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        durationRef.current = audio.duration;
+        setState((s) => ({ ...s, duration: audio.duration }));
+      }
     };
 
     const handleEnded = () => {
-      setState((s) => ({ ...s, isPlaying: false, currentTime: audio.duration }));
+      cancelAnimationFrame(rafRef.current);
+      setState((s) => ({
+        ...s,
+        isPlaying: false,
+        currentTime: durationRef.current,
+      }));
     };
 
     audio.addEventListener("loadedmetadata", handleLoadedMetadata);
@@ -73,7 +93,7 @@ export function useAudioPlayback(
       audio.pause();
       cancelAnimationFrame(rafRef.current);
     };
-  }, [voiceNoteUrl]);
+  }, [voiceNoteUrl, knownDuration]);
 
   // rAF loop for tracking currentTime during playback
   const startTimeTracking = useCallback(() => {
@@ -87,16 +107,26 @@ export function useAudioPlayback(
     rafRef.current = requestAnimationFrame(tick);
   }, []);
 
-  const play = useCallback(() => {
+  const play = useCallback(async (): Promise<boolean> => {
     const audio = audioRef.current;
-    if (!audio) return;
+    if (!audio) return false;
+
+    const dur = durationRef.current;
     // If at end, restart from beginning
-    if (audio.currentTime >= audio.duration) {
+    if (dur > 0 && audio.currentTime >= dur) {
       audio.currentTime = 0;
     }
-    audio.play();
-    setState((s) => ({ ...s, isPlaying: true }));
-    startTimeTracking();
+
+    try {
+      await audio.play();
+      setState((s) => ({ ...s, isPlaying: true }));
+      startTimeTracking();
+      return true;
+    } catch {
+      // Autoplay policy rejection or other browser restriction
+      setState((s) => ({ ...s, isPlaying: false }));
+      return false;
+    }
   }, [startTimeTracking]);
 
   const pause = useCallback(() => {
@@ -110,7 +140,8 @@ export function useAudioPlayback(
   const seek = useCallback((time: number) => {
     const audio = audioRef.current;
     if (!audio) return;
-    const clamped = Math.max(0, Math.min(time, audio.duration || 0));
+    const dur = durationRef.current;
+    const clamped = Math.max(0, Math.min(time, dur));
     audio.currentTime = clamped;
     setState((s) => ({ ...s, currentTime: clamped }));
   }, []);
@@ -126,7 +157,8 @@ export function useAudioPlayback(
   const applyTimeDelta = useCallback((delta: number) => {
     const audio = audioRef.current;
     if (!audio) return;
-    const newTime = Math.max(0, Math.min(audio.currentTime + delta, audio.duration || 0));
+    const dur = durationRef.current;
+    const newTime = Math.max(0, Math.min(audio.currentTime + delta, dur));
     audio.currentTime = newTime;
     setState((s) => ({ ...s, currentTime: newTime }));
   }, []);

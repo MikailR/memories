@@ -28,6 +28,7 @@ describe("useAudioPlayback", () => {
     mockAudio.duration = 30;
     mockAudio.paused = true;
     mockAudio.playbackRate = 1;
+    mockAudio.play.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -48,12 +49,18 @@ describe("useAudioPlayback", () => {
     expect(Audio).toHaveBeenCalledWith("https://test.com/audio.mp3");
   });
 
-  it("updates duration on loadedmetadata", () => {
+  it("uses knownDuration as initial duration", () => {
     const { result } = renderHook(() =>
-      useAudioPlayback("https://test.com/audio.mp3")
+      useAudioPlayback("https://test.com/audio.mp3", 45)
+    );
+    expect(result.current[0].duration).toBe(45);
+  });
+
+  it("updates duration on loadedmetadata when finite", () => {
+    const { result } = renderHook(() =>
+      useAudioPlayback("https://test.com/audio.mp3", 45)
     );
 
-    // Find and fire the loadedmetadata handler
     const loadedMetadataCall = mockAudio.addEventListener.mock.calls.find(
       (call: [string, () => void]) => call[0] === "loadedmetadata"
     );
@@ -63,30 +70,67 @@ describe("useAudioPlayback", () => {
       loadedMetadataCall[1]();
     });
 
-    const [state] = result.current;
-    expect(state.duration).toBe(30);
+    // Browser reported 30, which is finite — should update
+    expect(result.current[0].duration).toBe(30);
   });
 
-  it("play sets isPlaying to true", () => {
+  it("ignores Infinity duration from loadedmetadata", () => {
+    mockAudio.duration = Infinity;
+
+    const { result } = renderHook(() =>
+      useAudioPlayback("https://test.com/audio.mp3", 45)
+    );
+
+    const loadedMetadataCall = mockAudio.addEventListener.mock.calls.find(
+      (call: [string, () => void]) => call[0] === "loadedmetadata"
+    );
+
+    act(() => {
+      loadedMetadataCall[1]();
+    });
+
+    // Should keep knownDuration since browser reported Infinity
+    expect(result.current[0].duration).toBe(45);
+  });
+
+  it("play returns true on success and sets isPlaying", async () => {
     const { result } = renderHook(() =>
       useAudioPlayback("https://test.com/audio.mp3")
     );
 
-    act(() => {
-      result.current[1].play();
+    let playResult: boolean | undefined;
+    await act(async () => {
+      playResult = await result.current[1].play();
     });
 
+    expect(playResult).toBe(true);
     expect(mockAudio.play).toHaveBeenCalled();
     expect(result.current[0].isPlaying).toBe(true);
   });
 
-  it("pause sets isPlaying to false", () => {
+  it("play returns false on rejection and keeps isPlaying false", async () => {
+    mockAudio.play.mockRejectedValue(new Error("NotAllowedError"));
+
     const { result } = renderHook(() =>
       useAudioPlayback("https://test.com/audio.mp3")
     );
 
-    act(() => {
-      result.current[1].play();
+    let playResult: boolean | undefined;
+    await act(async () => {
+      playResult = await result.current[1].play();
+    });
+
+    expect(playResult).toBe(false);
+    expect(result.current[0].isPlaying).toBe(false);
+  });
+
+  it("pause sets isPlaying to false", async () => {
+    const { result } = renderHook(() =>
+      useAudioPlayback("https://test.com/audio.mp3")
+    );
+
+    await act(async () => {
+      await result.current[1].play();
     });
 
     act(() => {
@@ -99,7 +143,7 @@ describe("useAudioPlayback", () => {
 
   it("seek clamps time to valid range", () => {
     const { result } = renderHook(() =>
-      useAudioPlayback("https://test.com/audio.mp3")
+      useAudioPlayback("https://test.com/audio.mp3", 30)
     );
 
     act(() => {
@@ -131,7 +175,7 @@ describe("useAudioPlayback", () => {
   it("applyTimeDelta adjusts currentTime within bounds", () => {
     mockAudio.currentTime = 10;
     const { result } = renderHook(() =>
-      useAudioPlayback("https://test.com/audio.mp3")
+      useAudioPlayback("https://test.com/audio.mp3", 30)
     );
 
     act(() => {

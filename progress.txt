@@ -218,3 +218,134 @@
 - Photorealistic turntable PNG assets (drop-in replacement for CSS/SVG)
 - Wood texture background
 - Haptic feedback on rotation (if Vibration API available)
+
+---
+
+## Phase 3 Bugfix: Runtime Issues on Desktop + Mobile
+### Status: COMPLETE
+### Date: 2026-02-11
+
+---
+
+### Bugs fixed:
+
+1. **Duration shows "Infinity:NaN" or "NaN:NaN"** — Supabase Storage blobs (especially WebM from MediaRecorder) report `audio.duration` as `Infinity`/`NaN` via `loadedmetadata`. Fix: `useAudioPlayback` now accepts `knownDuration` parameter (from `memory.duration_seconds` saved at creation time). Only trusts browser-reported duration if `Number.isFinite()`. Added guard in `formatTime()` for non-finite inputs.
+
+2. **Desktop rotation doesn't work** — `useRotationGesture` only had touch events. Fix: Added `mousedown` on element + `mousemove`/`mouseup` on window. Shared `startGesture`/`moveGesture`/`endGesture` helpers unify logic between touch and mouse paths.
+
+3. **Mobile audio playback fails silently** — `audio.play()` returns a Promise that rejects on mobile (autoplay policy). Code set `isPlaying: true` optimistically before awaiting. Fix: `play()` now returns `Promise<boolean>`, awaits `audio.play()` in try/catch, only sets `isPlaying` on success. `startAutoPlay` in MemoryViewer awaits play result — only starts vinyl spin rAF if playback actually started.
+
+4. **Mobile polaroid image too wide** — `ViewerPolaroid` had `w-full max-w-[280px]` inside a `w-full shrink-0` flex child. Fix: removed `w-full` from ViewerPolaroid, added `min-w-0` to carousel items to prevent flex overflow.
+
+5. **Mobile rotation gesture conflict** — Touch events on vinyl could propagate to parent handlers. Fix: added `e.stopPropagation()` to all touch handlers in `useRotationGesture`.
+
+### Files modified:
+- `hooks/use-audio-playback.ts` — knownDuration, finite guard, async play with try/catch
+- `hooks/use-rotation-gesture.ts` — mouse events, stopPropagation, shared gesture helpers
+- `components/viewer/memory-viewer.tsx` — pass duration_seconds, await startAutoPlay
+- `components/viewer/viewer-header.tsx` — formatTime guard for non-finite input
+- `components/viewer/viewer-polaroid.tsx` — removed w-full
+- `components/viewer/polaroid-carousel.tsx` — added min-w-0
+
+### Tests added/updated:
+- use-audio-playback.test.ts — 11 tests (+3: knownDuration, Infinity guard, play rejection)
+- use-rotation-gesture.test.ts — 8 tests (+3: mousedown, mousemove, mouseup)
+- viewer-header.test.tsx — 6 tests (+1: Infinity/NaN duration)
+- memory-viewer.test.tsx — 11 tests (+1: play rejection doesn't spin, updated time indicator assertion)
+
+### Total: 38 test files, 209 tests — all passing
+### Build: `pnpm next build` passes clean
+
+---
+
+## Phase 3 Bugfix Round 2: Tap/Scrub Audio Issues
+### Status: COMPLETE
+### Date: 2026-02-12
+
+---
+
+### Bugs fixed:
+
+1. **Mobile tap doesn't play audio** — `useRotationGesture`'s `touchstart` handler calls `e.preventDefault()`, which suppresses the browser's synthetic `click` event on mobile. Since `onTap` was wired to the Turntable's `onClick`, it never fired. Fix: Moved tap detection INTO the gesture hook. The hook now distinguishes taps from drags using a cumulative rotation threshold (`TAP_THRESHOLD = 0.05 rad`). Taps fire `onTap()` directly, bypassing the need for a synthetic click event.
+
+2. **Desktop click-to-stop fails** — On mousedown, `onGestureStart` fired immediately → `stopAutoPlay()` paused audio → by the time `onClick` fired, `autoPlaying` was false → `handleVinylTap` restarted playback. Fix: `onGestureStart` is now deferred until first significant movement. A simple click (mousedown→mouseup with no move) triggers `onTap` instead, which correctly toggles autoplay.
+
+3. **No audio during scrub** — `handleRotate` called `audioControls.applyTimeDelta()` which only set `audio.currentTime` — the audio element stayed paused. Fix: `handleGestureStart` now calls `audioControls.play()` so audio plays during manual rotation. On gesture end with low velocity, `audioControls.pause()` stops it. With high velocity, deceleration continues until it stops.
+
+### Architecture change — unified tap detection in gesture hook:
+- `startGesture`: Resets `hasMovedRef = false`, `cumulativeDeltaRef = 0`. Does NOT call `onGestureStart`.
+- `moveGesture`: Accumulates `Math.abs(delta)`. If cumulative exceeds `TAP_THRESHOLD` and `!hasMoved`: sets `hasMoved = true`, fires `onGestureStart()`. Only calls `onRotate(delta)` if `hasMoved`.
+- `endGesture`: If `!hasMoved` → fires `onTap()`. Else → fires `onGestureEnd(velocity)`.
+
+### Files modified:
+- `hooks/use-rotation-gesture.ts` — Added `onTap` option, `hasMovedRef`/`cumulativeDeltaRef`, deferred `onGestureStart`, tap detection in `endGesture`
+- `components/turntable/turntable.tsx` — Removed `onClick` from vinyl div (kept `onKeyDown` for keyboard accessibility)
+- `components/viewer/memory-viewer.tsx` — Pass `onTap: handleVinylTap` to gesture hook, call `audioControls.play()` in `handleGestureStart`
+
+### Tests updated:
+- use-rotation-gesture.test.ts — 11 tests (+3 tap detection: touch tap, mouse tap, drag-no-tap). Updated 3 existing tests: `onGestureStart` now fires on first significant move, not on touchstart/mousedown
+- turntable.test.tsx — 7 tests (+1 space key). Changed click test → Enter/Space keyboard tests, disabled keyboard test
+- memory-viewer.test.tsx — 11 tests (all existing tests pass unchanged — RTL's `user.click` dispatches mousedown→mouseup, gesture hook detects as tap)
+
+### Total: 38 test files, 213 tests — all passing
+### Build: `pnpm next build` passes clean
+
+---
+
+## Viewer UX Polish: Scrub Audio, Instructions, Rotation Marker, Carousel Peek
+### Status: COMPLETE
+### Date: 2026-02-12
+
+---
+
+### Changes:
+
+1. **Reverted scrub audio** — Removed `audioControls.play()` from `handleGestureStart`. Scrubbing now only updates `currentTime` (via `applyTimeDelta`), no audio plays. Audio only plays during autoplay (tap to play). Deceleration `onComplete` still calls `audioControls.pause()` which is harmless when already paused.
+
+2. **Redesigned instruction text** — Replaced conditionally-rendered `<p>` with a fixed-height `h-10` container that always occupies space. Two lines: "tap to play / pause" (primary) and "rotate to scrub through" (secondary, smaller/dimmer). Text fades via `opacity` + `transition-opacity duration-500` instead of being removed from DOM, preventing layout shift. When `hasVoiceNote` is false, the container renders empty (no text) maintaining consistent spacing.
+
+3. **Added rotation marker dot** — Small 5px pink dot at 12% from top of vinyl (near outer groove area), using `--color-waveform` with subtle glow via `boxShadow`. Rotates with vinyl since it's a child of the rotating div. Provides clear visual feedback that the disc is spinning.
+
+4. **Increased carousel peek** — `PEEK_WIDTH` increased from 20px to 40px, showing more of adjacent polaroid cards to clearly communicate swipability.
+
+### Files modified:
+- `components/viewer/memory-viewer.tsx` — Removed `audioControls.play()` from `handleGestureStart`, replaced instruction text with fixed-height fade container
+- `components/turntable/turntable.tsx` — Added rotation marker dot with `data-testid="rotation-marker"`
+- `components/viewer/polaroid-carousel.tsx` — `PEEK_WIDTH` 20 → 40
+
+### Tests updated:
+- `memory-viewer.test.tsx` — Updated instruction text assertions: "tap to play / pause" replaces "turn clockwise to hear the memory". Toggle test checks `opacity-0` class instead of element removal.
+- `turntable.test.tsx` — Added "shows rotation marker on vinyl" test (8 total)
+
+### Total: 38 test files, 214 tests — all passing
+### Build: `pnpm next build` passes clean
+
+---
+
+## Viewer Refactor: Instruction Overlay on Turntable + Auto-stop on Audio End
+### Status: COMPLETE
+### Date: 2026-02-12
+
+---
+
+### Changes:
+
+1. **Instructions moved to turntable overlay** — Removed standalone `h-10` instruction container between carousel and turntable. Instructions now overlay the turntable as an absolute-positioned div. When `showInstruction` is true, turntable gets CSS `blur(3px)` + `opacity: 0.4`. When false, blur clears and overlay fades out via `transition-opacity duration-500`.
+
+2. **Inactivity timer (20s)** — Added `inactivityTimerRef` + `startInactivityTimer()`/`clearInactivityTimer()` helpers. Timer starts when audio stops (pause, gesture end, deceleration complete, audio ends). Timer clears when audio starts (play, gesture start) or on memory navigation. After 20s of no audio activity, instruction overlay reappears with blur.
+
+3. **Auto-stop on audio end** — Added `useEffect` watching `audioState.isPlaying` with `prevIsPlayingRef` to detect transitions. When audio transitions from playing to not-playing while `autoPlaying` is true (track ended naturally), `stopAutoPlay()` is called to cancel the rAF loop and return tonearm to rest.
+
+### Files modified:
+- `components/viewer/memory-viewer.tsx` — All three changes above
+
+### Tests added/updated:
+- `memory-viewer.test.tsx` — 14 tests (+3 new: turntable overlay with blur, auto-stop on audio end, instruction reappears after 20s inactivity). Updated Audio mock to track event listeners for firing `ended` event. Updated toggle test to find overlay via `.closest(".pointer-events-none")`.
+
+### Bugfix: Overlay instructions not dismissing on mobile tap
+- The overlay div had unconditional `pointer-events-none`, relying on touches to pass through to the vinyl div beneath. On mobile, this fails because `filter: blur(3px)` + `opacity: 0.4` on the sibling turntable wrapper creates a stacking context that interferes with touch event pass-through.
+- Fix: Made `pointer-events-none` conditional on `showInstruction`. When instructions are visible, the overlay is interactive (`cursor-pointer`, `onClick={handleVinylTap}`), so tapping the overlay directly triggers playback. When instructions are hidden (`opacity-0`), `pointer-events-none` is applied so rotation gestures pass through to the vinyl unimpeded.
+- This also improves UX: when the turntable is blurred/dimmed, tapping anywhere in the overlay area (not just the small vinyl disc) starts playback.
+
+### Total: 38 test files, 217 tests — all passing
+### Build: `pnpm next build` passes clean
