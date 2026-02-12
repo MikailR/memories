@@ -36,11 +36,12 @@ Required variables:
 
 Execute the SQL migration files in your Supabase SQL editor, in order:
 
-1. `supabase/migrations/001_create_profiles.sql`
-2. `supabase/migrations/002_create_collections.sql`
-3. `supabase/migrations/003_create_memories.sql`
+1. `supabase/migrations/001_create_profiles.sql` — profiles table
+2. `supabase/migrations/002_create_collections.sql` — collections table
+3. `supabase/migrations/003_create_memories.sql` — memories table
+4. `supabase/migrations/004_create_storage_buckets.sql` — storage buckets for images and voice notes
 
-These create the `profiles`, `collections`, and `memories` tables with RLS policies and triggers.
+These create the `profiles`, `collections`, and `memories` tables with RLS policies, triggers, and storage buckets for file uploads.
 
 ### 4. Start the dev server
 
@@ -67,14 +68,19 @@ Visit [http://localhost:3000](http://localhost:3000). You'll be redirected to `/
 ```
 app/
   (auth)/              Auth pages (sign-in, sign-up)
-  (main)/              Authenticated layout (collections)
+  (main)/              Authenticated layout (collections, browser view, new memory)
   share/[token]/       Public shared collection (no auth)
 components/
-  ui/                  Generic UI (button, input, modal, dropdown, logo)
+  ui/                  Generic UI (button, input, modal, dropdown, logo, toast)
   auth/                Auth forms and user menu
-  collection/          Collection cards, list, modal, context menu
+  collection/          Collection cards, list, modal, context menu, browser header
+  polaroid/            Polaroid card and memory grid
+  waveform/            Static waveform renderer
+  memory/              Memory creation flow (image crop, voice recorder, audio uploader)
 lib/
-  supabase/            Supabase client (browser, server, middleware)
+  supabase/            Supabase clients (browser, server, admin) and storage helpers
+  audio/               Waveform analysis utility
+  image/               Image crop utility
 hooks/                 Custom React hooks
 types/                 TypeScript type definitions
 supabase/
@@ -88,6 +94,7 @@ __tests__/             Test files (mirrors source structure)
 - **Language:** TypeScript
 - **Styling:** Tailwind CSS v4
 - **Database & Auth:** Supabase
+- **Storage:** Supabase Storage (images + voice notes)
 - **Testing:** Vitest + React Testing Library
 - **Package Manager:** pnpm
 
@@ -99,5 +106,6 @@ The visual identity is dark, warm, and nostalgic:
 - **Text:** off-white (#E8E0D8)
 - **Accent:** warm gold (#D4A574)
 - **Waveform:** pink/magenta (#FF4D8D)
+- **Polaroid:** warm white (#F5F0EB)
 - **Display font:** Playfair Display
 - **Body font:** Inter

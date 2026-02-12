@@ -43,3 +43,107 @@
 - Memory creation flow (image crop, voice recording, upload)
 - Sharing functionality (share token generation, public view)
 - Viewer with record player interaction
+
+---
+
+## Phase 2: Browser View, Memory Creation & Sharing
+### Status: COMPLETE
+### Date: 2026-02-11
+
+---
+
+### What was implemented:
+1. **Toast notification system** — ToastProvider + useToast hook (success/error/info types, auto-dismiss 3s, manual dismiss)
+2. **Waveform analysis** — `analyzeWaveform()` utility using OfflineAudioContext, extracts ~100 normalized amplitude samples
+3. **Static waveform renderer** — SVG-based bar visualization with configurable color (default: waveform pink)
+4. **Polaroid card** — White-bordered card with square image, waveform area below, rotation support, lazy loading
+5. **Memory grid** — 2-column CSS grid with deterministic pseudo-random rotations per card, empty state
+6. **Browser view page** — Server component fetching collection + memories, renders BrowserHeader + MemoryGrid
+7. **Browser header** — Back button, collection title (Playfair Display), share button, "+ New memory" button
+8. **Storage migration** — `images` bucket (5MB, image types) and `voice-notes` bucket (10MB, audio types) with RLS
+9. **Admin client** — Service-role Supabase client for fetching shared collections (bypasses RLS)
+10. **Storage helpers** — `uploadImage`, `uploadVoiceNote`, `deleteMemoryFiles` utilities
+11. **Memory CRUD actions** — `createMemory`, `deleteMemory`, `shareCollection`, `revokeShare` server actions
+12. **Image crop step** — File input with camera capture, react-easy-crop with square aspect, WebP export
+13. **Voice recorder** — MediaRecorder-based, mic button, timer, 60s max, permission handling
+14. **Audio uploader** — File picker (.mp3/.m4a/.wav/.ogg/.webm), duration validation via AudioContext
+15. **Audio preview** — Play/pause button, progress bar, duration, remove action
+16. **Voice note step** — Record/Upload tabs, polaroid preview, save with/without voice
+17. **New memory page** — Multi-step flow (image → voice → submit), waveform analysis on save
+18. **Shared collection view** — Admin client fetches by share_token, read-only polaroid grid, error state
+19. **Shared layout** — Minimal (logo only, no nav/auth)
+20. **ToastProvider wired into root layout** — All pages can use toast notifications
+21. **Collection context menu** — Added "Share" and "Revoke Share" actions alongside Rename/Delete
+22. **Updated supabase mock helpers** — Added memory fixtures, storage mocks
+23. **129 tests** across 27 test files — all passing
+
+### New dependency:
+- `react-easy-crop` — Square crop UI with pinch-to-zoom for mobile-friendly image cropping
+
+### New files created:
+- `components/ui/toast.tsx` — Toast notification system
+- `lib/audio/waveform.ts` — Waveform analysis utility
+- `components/waveform/static-waveform.tsx` — SVG waveform renderer
+- `components/polaroid/polaroid-card.tsx` — Polaroid card component
+- `components/polaroid/memory-grid.tsx` — 2-column memory grid
+- `components/collection/browser-header.tsx` — Browser view header
+- `app/(main)/collections/[id]/browser-view.tsx` — Client-side browser view wrapper
+- `app/(main)/collections/[id]/actions.ts` — Memory server actions
+- `app/(main)/collections/[id]/new/page.tsx` — New memory creation page
+- `supabase/migrations/004_create_storage_buckets.sql` — Storage bucket migration
+- `lib/supabase/admin.ts` — Service-role admin client
+- `lib/supabase/storage.ts` — Storage upload/delete helpers
+- `lib/image/crop.ts` — Canvas-based crop utility
+- `components/memory/image-crop-step.tsx` — Image selection + crop step
+- `components/memory/voice-note-step.tsx` — Voice note step (record/upload tabs)
+- `components/memory/voice-recorder.tsx` — MediaRecorder-based voice recorder
+- `components/memory/audio-uploader.tsx` — Audio file picker with duration validation
+- `components/memory/audio-preview.tsx` — Audio playback with progress
+- `app/share/[token]/layout.tsx` — Shared view layout
+- 16 new test files
+
+### Files modified:
+- `app/(main)/collections/[id]/page.tsx` — Replaced placeholder with real browser view
+- `app/share/[token]/page.tsx` — Replaced placeholder with shared collection view
+- `app/layout.tsx` — Added ToastProvider wrapper
+- `components/collection/collection-context-menu.tsx` — Added Share/Revoke Share actions
+- `__tests__/helpers/supabase-mock.ts` — Added memory fixtures + storage mocks
+- `README.md` — Updated with storage migration, new structure sections
+- `package.json` — Added react-easy-crop dependency
+
+### Key testing notes:
+- `vi.hoisted()` pattern required for mock variables referenced inside `vi.mock()` factory (Vitest hoisting)
+- `vi.fn(function() { ... })` required for constructor mocks (OfflineAudioContext, FileReader, AudioContext) — arrow functions don't work with `new`
+- `vi.useFakeTimers({ shouldAdvanceTime: true })` + `userEvent.setup({ advanceTimers })` for timer-dependent tests
+- Mock query builder `.eq()` chaining: use `.mockReturnValueOnce(mockQueryBuilder)` for chaining calls, `.mockResolvedValueOnce()` for terminal calls
+
+### Test summary (Phase 2 additions — 75 new tests):
+- components/ui/toast.test.tsx — 6 tests (show, auto-dismiss, manual dismiss, types, provider error)
+- lib/audio/waveform.test.ts — 4 tests (analysis, decode failure, short audio, silent audio)
+- components/waveform/static-waveform.test.tsx — 5 tests (bars, null/empty data, colors)
+- components/polaroid/polaroid-card.test.tsx — 6 tests (image, waveform, rotation, click, no click)
+- components/polaroid/memory-grid.test.tsx — 4 tests (cards, empty state, click, rotations)
+- components/collection/browser-header.test.tsx — 4 tests (title, back link, new memory, share)
+- lib/supabase/admin.test.ts — 1 test (service role client creation)
+- lib/supabase/storage.test.ts — 5 tests (image upload, voice upload, delete, errors)
+- app/collections/[id]/actions.test.ts — 13 tests (createMemory, deleteMemory, shareCollection, revokeShare)
+- lib/image/crop.test.ts — 2 tests (crop canvas, null context)
+- components/memory/image-crop-step.test.tsx — 3 tests (file input, cancel, crop UI)
+- components/memory/voice-recorder.test.tsx — 3 tests (mic button, permission denial, try again)
+- components/memory/audio-uploader.test.tsx — 4 tests (file input, formats, duration validation, valid audio)
+- components/memory/audio-preview.test.tsx — 4 tests (play, remove, toggle, click)
+- components/memory/voice-note-step.test.tsx — 8 tests (preview, tabs, switching, save actions, back)
+- app/share/[token]/page.test.tsx — 3 tests (valid token, invalid token, empty state)
+
+### Hotfix: Camera-only picker + 413 body size + NaN duration (2026-02-11)
+- Removed `capture="environment"` from file input in `components/memory/image-crop-step.tsx` — was forcing mobile browsers to open camera directly instead of showing gallery/camera picker
+- Added `experimental.serverActions.bodySizeLimit: "10mb"` to `next.config.ts` — FormData with image blobs exceeded the default 1MB limit, causing 413 errors on save. Note: Next.js 16 still requires this under `experimental`, not top-level.
+- Fixed NaN:NaN audio duration display in `AudioPreview` — WebM blobs from MediaRecorder lack duration metadata, so `audio.duration` is `Infinity`/`NaN`. Changed `AudioPreview` to accept a `durationSeconds` prop from the parent (which already knows the duration from VoiceRecorder/AudioUploader) instead of trying to derive it from `loadedmetadata`. Display now shows `currentTime / duration`.
+- All 129 tests still pass
+
+### What's next (Phase 3):
+- Viewer page — Full-screen memory viewer triggered from grid click
+- Record player interaction — Rotation gesture controls audio playback speed
+- Audio playback with animated waveform — Real-time playback visualization
+- Delete memory from viewer — Confirm + delete action
+- Sort/reorder memories — Drag-and-drop or manual sort

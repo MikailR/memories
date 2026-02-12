@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Playfair_Display, Inter } from "next/font/google";
+import { ToastProvider } from "@/components/ui/toast";
 import "./globals.css";
 
 const playfairDisplay = Playfair_Display({
@@ -29,7 +30,9 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${playfairDisplay.variable} ${inter.variable}`}>
       <body>
-        {children}
+        <ToastProvider>
+          {children}
+        </ToastProvider>
         <div className="noise-overlay" aria-hidden="true" />
       </body>
     </html>

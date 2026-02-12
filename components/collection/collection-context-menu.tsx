@@ -6,10 +6,12 @@ import {
   renameCollection,
   deleteCollection,
 } from "@/app/(main)/collections/actions";
+import { shareCollection, revokeShare } from "@/app/(main)/collections/[id]/actions";
 import { DropdownMenu, DropdownItem } from "@/components/ui/dropdown-menu";
 import { Modal } from "@/components/ui/modal";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 
 interface CollectionContextMenuProps {
   collection: CollectionWithCount;
@@ -23,6 +25,7 @@ export function CollectionContextMenu({
   const [newTitle, setNewTitle] = useState(collection.title);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const { toast } = useToast();
 
   async function handleRename(e: React.FormEvent) {
     e.preventDefault();
@@ -55,6 +58,32 @@ export function CollectionContextMenu({
     setLoading(false);
   }
 
+  async function handleShare() {
+    setLoading(true);
+    const result = await shareCollection(collection.id);
+
+    if (result.error) {
+      toast(result.error, "error");
+    } else if (result.shareUrl) {
+      const fullUrl = `${window.location.origin}${result.shareUrl}`;
+      await navigator.clipboard.writeText(fullUrl);
+      toast("Share link copied to clipboard!", "success");
+    }
+    setLoading(false);
+  }
+
+  async function handleRevokeShare() {
+    setLoading(true);
+    const result = await revokeShare(collection.id);
+
+    if (result.error) {
+      toast(result.error, "error");
+    } else {
+      toast("Share link revoked.", "info");
+    }
+    setLoading(false);
+  }
+
   return (
     <>
       <DropdownMenu
@@ -81,6 +110,13 @@ export function CollectionContextMenu({
         >
           Rename
         </DropdownItem>
+        {collection.share_token ? (
+          <DropdownItem onClick={handleRevokeShare}>
+            Revoke Share
+          </DropdownItem>
+        ) : (
+          <DropdownItem onClick={handleShare}>Share</DropdownItem>
+        )}
         <DropdownItem
           variant="danger"
           onClick={() => {
