@@ -147,3 +147,74 @@
 - Audio playback with animated waveform — Real-time playback visualization
 - Delete memory from viewer — Confirm + delete action
 - Sort/reorder memories — Drag-and-drop or manual sort
+
+---
+
+## Phase 3: Memory Viewer + Record Player Interaction
+### Status: COMPLETE
+### Date: 2026-02-11
+
+---
+
+### What was implemented:
+1. **Rotation math utilities** — `angleFromCenter`, `angularDelta` (with wraparound), `angularVelocityToPlaybackRate` (capped at 3x), `angularDeltaToTimeDelta` — pure functions in `lib/gestures/rotation.ts`
+2. **useAudioPlayback hook** — Wraps HTMLAudioElement lifecycle, exposes `{ currentTime, duration, isPlaying, playbackRate }` state + `{ play, pause, seek, setPlaybackRate, applyTimeDelta }` controls. Uses rAF for currentTime tracking. No-op state when `voiceNoteUrl` is null.
+3. **useDeceleration hook** — rAF physics loop for inertial slowdown after touch release. Friction factor (0.95), emits `onTick(delta, velocity)` each frame, fires `onComplete` when below threshold.
+4. **useRotationGesture hook** — Imperative touch listener attachment (`{ passive: false }`) on a ref'd element. Tracks center via `getBoundingClientRect`. Emits `onRotate(deltaRadians)`, `onGestureStart`, `onGestureEnd(angularVelocity)`.
+5. **InteractiveWaveform** — Same SVG bar layout as `StaticWaveform` but with playhead tracking. Bars before `playheadIndex` use active color, after use faded color. Thin vertical playhead line.
+6. **ViewerHeader** — Back button (left), time indicator `mm:ss / mm:ss` (center, hidden when no voice note), delete button (right).
+7. **ViewerPolaroid** — Large polaroid card with `InteractiveWaveform` or "No voice note" text.
+8. **Turntable** — CSS/SVG turntable: static platter with radial gradient, rotating vinyl with groove lines (`will-change: transform`), tonearm that transitions between rest (0deg) and play (20deg) positions. Gradient center label. Disabled state dims to 40% opacity.
+9. **PolaroidCarousel** — Touch-based horizontal swipe using refs for gesture tracking. Adjacent memories peek from edges. 50px swipe threshold. `onIndexChange` callback. Clamped to bounds.
+10. **MemoryViewer** — Full-screen orchestrator (`position: fixed, z-30`). Wires three hooks to visual components. Manages `currentIndex`, `cumulativeRotation`, `autoPlaying`, `showInstruction`, delete confirmation. Tap vinyl toggles auto-play (constant 2deg/frame rotation + audio.play). Gesture rotation maps to audio scrubbing via `angularDeltaToTimeDelta`. Memory navigation resets playback state.
+11. **BrowserView integration** — Added `viewerIndex` state. `onMemoryClick` on `MemoryGrid` finds memory index and sets it. Conditional `MemoryViewer` overlay renders. `onClose` returns to grid. Delete from viewer calls `deleteMemory` server action with toast feedback.
+
+### Hotfix: Pre-existing TypeScript strictness
+- Fixed 3 `useRef` calls that lacked initial values (`useRef<number>()` → `useRef<number>(0)`, `useRef<ReturnType<...>>()` → `useRef<ReturnType<...>>(undefined)`) in `audio-preview.tsx`, `voice-recorder.tsx`, `toast.tsx`. These were pre-existing but only surfaced with `next build` TypeScript checking.
+
+### New files created (22 files):
+- `lib/gestures/rotation.ts` — Pure rotation math
+- `hooks/use-audio-playback.ts` — Audio element hook
+- `hooks/use-deceleration.ts` — Inertial slowdown hook
+- `hooks/use-rotation-gesture.ts` — Touch rotation hook
+- `components/waveform/interactive-waveform.tsx` — Playhead waveform
+- `components/viewer/viewer-header.tsx` — Viewer header bar
+- `components/viewer/viewer-polaroid.tsx` — Large polaroid card
+- `components/turntable/turntable.tsx` — CSS/SVG turntable
+- `components/viewer/polaroid-carousel.tsx` — Swipeable carousel
+- `components/viewer/memory-viewer.tsx` — Full-screen orchestrator
+- 11 corresponding test files
+
+### Files modified:
+- `app/(main)/collections/[id]/browser-view.tsx` — Added viewer state + conditional rendering + delete integration
+- `components/memory/audio-preview.tsx` — Fixed useRef initial value
+- `components/memory/voice-recorder.tsx` — Fixed useRef initial value
+- `components/ui/toast.tsx` — Fixed useRef initial value
+
+### Key testing notes:
+- Touch events in carousel tests must be wrapped in `act()` — state updates from `touchmove` don't flush before `touchend` fires synchronously
+- Carousel uses ref mirror (`dragOffsetRef`) alongside state (`dragOffset`) — ref for touchend decision-making (avoids stale closure), state for visual offset
+- `vi.stubGlobal("Audio", vi.fn(function() {...}))` pattern for HTMLAudioElement mock — arrow functions don't work with `new`
+- `vi.stubGlobal("requestAnimationFrame", ...)` for deceleration/rotation tests
+
+### Test summary (Phase 3 additions — 72 new tests):
+- lib/gestures/rotation.test.ts — 15 tests (angle, delta, wraparound, velocity mapping, time delta)
+- hooks/use-audio-playback.test.ts — 8 tests (no-op, create, metadata, play, pause, seek, rate, delta)
+- hooks/use-deceleration.test.ts — 5 tests (tick, friction, complete, stop, isActive)
+- hooks/use-rotation-gesture.test.ts — 5 tests (listeners, start, rotate, end, disabled)
+- components/waveform/interactive-waveform.test.tsx — 6 tests (null, empty, bars, colors, playhead)
+- components/viewer/viewer-header.test.tsx — 5 tests (back, click, time, hidden time, delete)
+- components/viewer/viewer-polaroid.test.tsx — 4 tests (image, waveform, no voice, progress)
+- components/turntable/turntable.test.tsx — 6 tests (render, rotation, tonearm, disabled, tap, disabled tap)
+- components/viewer/polaroid-carousel.test.tsx — 5 tests (render, role, labels, swipe, bounds)
+- components/viewer/memory-viewer.test.tsx — 10 tests (render, instruction, no voice, disabled, auto-play, close, delete confirm, delete, time, carousel)
+- app/collections/[id]/browser-view.test.tsx — 3 tests (grid, open viewer, close viewer)
+
+### Total: 38 test files, 201 tests — all passing
+### Build: `pnpm next build` passes clean
+
+### What's next (Phase 3B — polish/orthogonal):
+- Sort/reorder memories (drag-and-drop)
+- Photorealistic turntable PNG assets (drop-in replacement for CSS/SVG)
+- Wood texture background
+- Haptic feedback on rotation (if Vibration API available)

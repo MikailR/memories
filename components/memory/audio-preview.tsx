@@ -17,7 +17,7 @@ export function AudioPreview({
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const animRef = useRef<number>();
+  const animRef = useRef<number>(0);
 
   useEffect(() => {
     const url = URL.createObjectURL(audioBlob);

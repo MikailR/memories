@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import type { Collection, Memory } from "@/types/database";
 import { BrowserHeader } from "@/components/collection/browser-header";
 import { MemoryGrid } from "@/components/polaroid/memory-grid";
+import { MemoryViewer } from "@/components/viewer/memory-viewer";
 import { useToast } from "@/components/ui/toast";
-import { shareCollection } from "./actions";
+import { shareCollection, deleteMemory } from "./actions";
 
 interface BrowserViewProps {
   collection: Collection;
@@ -14,6 +15,7 @@ interface BrowserViewProps {
 
 export function BrowserView({ collection, memories }: BrowserViewProps) {
   const [sharing, setSharing] = useState(false);
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const { toast } = useToast();
 
   async function handleShare() {
@@ -30,6 +32,28 @@ export function BrowserView({ collection, memories }: BrowserViewProps) {
     setSharing(false);
   }
 
+  const handleMemoryClick = useCallback(
+    (memoryId: string) => {
+      const index = memories.findIndex((m) => m.id === memoryId);
+      if (index !== -1) {
+        setViewerIndex(index);
+      }
+    },
+    [memories]
+  );
+
+  const handleDeleteFromViewer = useCallback(
+    async (memoryId: string) => {
+      const result = await deleteMemory(memoryId, collection.id);
+      if (result.error) {
+        toast(result.error, "error");
+      } else {
+        toast("Memory deleted", "success");
+      }
+    },
+    [collection.id, toast]
+  );
+
   return (
     <>
       <BrowserHeader
@@ -39,7 +63,16 @@ export function BrowserView({ collection, memories }: BrowserViewProps) {
         onShare={handleShare}
         sharing={sharing}
       />
-      <MemoryGrid memories={memories} />
+      <MemoryGrid memories={memories} onMemoryClick={handleMemoryClick} />
+
+      {viewerIndex !== null && (
+        <MemoryViewer
+          memories={memories}
+          initialIndex={viewerIndex}
+          onClose={() => setViewerIndex(null)}
+          onDelete={handleDeleteFromViewer}
+        />
+      )}
     </>
   );
 }
