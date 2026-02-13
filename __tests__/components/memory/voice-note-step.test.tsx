@@ -108,6 +108,19 @@ describe("VoiceNoteStep", () => {
     ).toBeInTheDocument();
   });
 
+  it("uses saveButtonLabel when provided", () => {
+    render(
+      <VoiceNoteStep {...defaultProps} saveButtonLabel="Save & Next" />
+    );
+
+    expect(
+      screen.getByRole("button", { name: /save & next/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /save without voice note/i })
+    ).not.toBeInTheDocument();
+  });
+
   it("calls onBack when back button is clicked", async () => {
     const user = userEvent.setup();
     const onBack = vi.fn();

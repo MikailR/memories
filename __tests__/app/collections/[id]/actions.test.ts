@@ -113,6 +113,36 @@ describe("Memory server actions", () => {
       expect(result.error).toBe("An image is required.");
     });
 
+    it("returns error when image exceeds 20MB", async () => {
+      const largeContent = new Uint8Array(20 * 1024 * 1024 + 1);
+      const fd = new FormData();
+      fd.set("collectionId", "col-1");
+      fd.set(
+        "image",
+        new File([largeContent], "big.webp", { type: "image/webp" })
+      );
+      const result = await createMemory(fd);
+      expect(result.error).toBe("Image must be under 20MB.");
+    });
+
+    it("accepts image just under 20MB", async () => {
+      const content = new Uint8Array(20 * 1024 * 1024 - 1);
+      const fd = new FormData();
+      fd.set("collectionId", "col-1");
+      fd.set(
+        "image",
+        new File([content], "photo.webp", { type: "image/webp" })
+      );
+
+      mockQueryBuilder.single
+        .mockResolvedValueOnce({ data: { id: "col-1" }, error: null })
+        .mockResolvedValueOnce({ data: null, error: { code: "PGRST116" } });
+      mockQueryBuilder.insert.mockResolvedValueOnce({ error: null });
+
+      const result = await createMemory(fd);
+      expect(result.error).toBeNull();
+    });
+
     it("returns error when user is not authenticated", async () => {
       mockAuth.getUser.mockResolvedValueOnce({
         data: { user: null },

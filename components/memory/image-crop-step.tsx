@@ -9,10 +9,11 @@ import { Button } from "@/components/ui/button";
 interface ImageCropStepProps {
   onCropComplete: (croppedBlob: Blob, previewUrl: string) => void;
   onBack?: () => void;
+  initialImageSrc?: string;
 }
 
-export function ImageCropStep({ onCropComplete, onBack }: ImageCropStepProps) {
-  const [imageSrc, setImageSrc] = useState<string | null>(null);
+export function ImageCropStep({ onCropComplete, onBack, initialImageSrc }: ImageCropStepProps) {
+  const [imageSrc, setImageSrc] = useState<string | null>(initialImageSrc ?? null);
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [croppedArea, setCroppedArea] = useState<Area | null>(null);
@@ -111,13 +112,24 @@ export function ImageCropStep({ onCropComplete, onBack }: ImageCropStepProps) {
       </div>
 
       <div className="flex gap-2 px-4">
-        <Button
-          variant="ghost"
-          className="flex-1"
-          onClick={() => setImageSrc(null)}
-        >
-          Change Photo
-        </Button>
+        {!initialImageSrc && (
+          <Button
+            variant="ghost"
+            className="flex-1"
+            onClick={() => setImageSrc(null)}
+          >
+            Change Photo
+          </Button>
+        )}
+        {initialImageSrc && onBack && (
+          <Button
+            variant="ghost"
+            className="flex-1"
+            onClick={onBack}
+          >
+            Back
+          </Button>
+        )}
         <Button
           className="flex-1"
           onClick={handleConfirmCrop}

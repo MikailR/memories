@@ -435,3 +435,48 @@ Per PROJECT_SPECIFICATION section 4.7, the shared view should be "identical to t
 
 ### Total: 37 test files, 226 tests — all passing (net: -2 files, -3 tests from removing 5 deceleration tests + adding 2 scrub-resume tests)
 ### Build: `pnpm next build` passes clean
+
+---
+
+## Multi-Image Selection & Increased Size Limit
+### Status: COMPLETE
+### Date: 2026-02-13
+
+---
+
+### What was implemented:
+
+#### Part 1: Size Limit Changes
+1. **New Supabase migration** — `supabase/migrations/005_increase_image_bucket_size.sql` updates images bucket from 5MB → 20MB
+2. **Server action validation** — `actions.ts` size check updated from 5MB → 20MB with updated error message
+3. **Next.js body size limit** — `next.config.ts` bodySizeLimit updated from 10mb → 25mb (headroom for 20MB image + FormData overhead)
+4. **Action tests** — Added size validation tests for 20MB limit (reject >20MB, accept <20MB)
+
+#### Part 2: Multi-Image Selection Flow
+5. **Types file** — `app/(main)/collections/[id]/new/types.ts` with `QueueItem` interface and `QueueItemStatus` type
+6. **QueueProgress component** — Shows "Photo X of Y", dot indicators (completed/current/pending), skip button
+7. **ImageSelectStep component** — File input with `multiple`, thumbnail grid with remove buttons, "Add more" button, client-side 20MB validation, continue/cancel
+8. **ImageCropStep modified** — Added `initialImageSrc` prop: when provided, skips file picker and shows crop UI directly, hides "Change Photo" and shows "Back" instead
+9. **VoiceNoteStep modified** — Added `saveButtonLabel` prop: when provided, overrides default button text (used for "Save & Next" on non-final images)
+10. **Page orchestrator rewritten** — New 3-step flow: select → crop → voice. Queue management with sequential processing, skip support, back navigation between steps, summary toast at end, object URL cleanup on unmount
+
+### New files created:
+- `supabase/migrations/005_increase_image_bucket_size.sql`
+- `app/(main)/collections/[id]/new/types.ts`
+- `components/memory/image-select-step.tsx`
+- `components/memory/queue-progress.tsx`
+- `__tests__/components/memory/image-select-step.test.tsx` — 12 tests
+- `__tests__/components/memory/queue-progress.test.tsx` — 5 tests
+- `__tests__/app/collections/[id]/new/page.test.tsx` — 14 tests
+
+### Files modified:
+- `app/(main)/collections/[id]/actions.ts` — 5MB → 20MB validation
+- `next.config.ts` — 10mb → 25mb body size limit
+- `app/(main)/collections/[id]/new/page.tsx` — Full rewrite for multi-image flow
+- `components/memory/image-crop-step.tsx` — Added `initialImageSrc` prop
+- `components/memory/voice-note-step.tsx` — Added `saveButtonLabel` prop
+- `__tests__/app/collections/[id]/actions.test.ts` — +2 size validation tests
+- `__tests__/components/memory/image-crop-step.test.tsx` — +2 initialImageSrc tests
+- `__tests__/components/memory/voice-note-step.test.tsx` — +1 saveButtonLabel test
+
+### Total: 41 test files, 262 tests — all passing

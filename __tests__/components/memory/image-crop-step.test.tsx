@@ -47,6 +47,41 @@ describe("ImageCropStep", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows crop UI directly when initialImageSrc is provided", () => {
+    render(
+      <ImageCropStep
+        onCropComplete={vi.fn()}
+        initialImageSrc="data:image/jpeg;base64,abc"
+      />
+    );
+
+    expect(screen.getByTestId("cropper")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /confirm crop/i })
+    ).toBeInTheDocument();
+    // Should not show "Change Photo" button
+    expect(
+      screen.queryByRole("button", { name: /change photo/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows back button instead of change photo when initialImageSrc is provided", () => {
+    render(
+      <ImageCropStep
+        onCropComplete={vi.fn()}
+        onBack={vi.fn()}
+        initialImageSrc="data:image/jpeg;base64,abc"
+      />
+    );
+
+    expect(
+      screen.getByRole("button", { name: /back/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /change photo/i })
+    ).not.toBeInTheDocument();
+  });
+
   it("shows crop UI after image selection", async () => {
     const user = userEvent.setup();
 

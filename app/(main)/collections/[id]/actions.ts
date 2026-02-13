@@ -25,8 +25,8 @@ export async function createMemory(
     return { error: "An image is required." };
   }
 
-  if (image.size > 5 * 1024 * 1024) {
-    return { error: "Image must be under 5MB." };
+  if (image.size > 20 * 1024 * 1024) {
+    return { error: "Image must be under 20MB." };
   }
 
   const supabase = await createClient();

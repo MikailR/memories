@@ -11,6 +11,7 @@ interface VoiceNoteStepProps {
   onSave: (voiceBlob: Blob | null, durationSeconds: number | null) => void;
   onBack: () => void;
   saving?: boolean;
+  saveButtonLabel?: string;
 }
 
 type Tab = "record" | "upload";
@@ -20,6 +21,7 @@ export function VoiceNoteStep({
   onSave,
   onBack,
   saving = false,
+  saveButtonLabel,
 }: VoiceNoteStepProps) {
   const [tab, setTab] = useState<Tab>("record");
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
@@ -101,7 +103,11 @@ export function VoiceNoteStep({
           onClick={() => onSave(audioBlob, duration)}
           loading={saving}
         >
-          {audioBlob ? "Save Memory" : "Save without voice note"}
+          {saveButtonLabel
+            ? saveButtonLabel
+            : audioBlob
+              ? "Save Memory"
+              : "Save without voice note"}
         </Button>
         <Button variant="ghost" size="sm" onClick={onBack}>
           Back
