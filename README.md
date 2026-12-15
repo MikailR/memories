@@ -51,6 +51,12 @@ pnpm dev
 
 Visit [http://localhost:3000](http://localhost:3000). You'll be redirected to `/sign-in`.
 
+### Deploy changes to production
+
+```bash
+pnpm build && systemctl restart memories
+```
+
 ## Scripts
 
 | Command | Description |

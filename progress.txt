@@ -480,3 +480,20 @@ Per PROJECT_SPECIFICATION section 4.7, the shared view should be "identical to t
 - `__tests__/components/memory/voice-note-step.test.tsx` — +1 saveButtonLabel test
 
 ### Total: 41 test files, 262 tests — all passing
+
+---
+
+## Bugfix: Nginx 413 Blocking Image Uploads in Production
+### Status: COMPLETE
+### Date: 2026-02-13
+
+---
+
+### Bug:
+Memory creation failed in production with "Failed to save memory. Please try again." for any image over 1MB. Root cause: nginx's default `client_max_body_size` is 1MB, so it rejected uploads with a 413 before they reached Next.js (which allows up to 25MB via `bodySizeLimit`).
+
+### Fix:
+Added `client_max_body_size 25m;` to the HTTPS server block in `/etc/nginx/sites-available/aruna`, matching the Next.js body size limit. Validated with `nginx -t` and reloaded with `systemctl reload nginx`.
+
+### Files modified:
+- `/etc/nginx/sites-available/aruna` — Added `client_max_body_size 25m;` in HTTPS server block
